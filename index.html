@@ -1,0 +1,470 @@
+html_code = '''<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Учёт финансов — Голос и Дашборд</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --danger: #ef4444;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 14px; padding-bottom: 84px; }
+    .container { max-width: 780px; margin: 0 auto; }
+    h1 { font-size: 20px; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: center; }
+    .badge { font-size: 12px; background: var(--card); border: 1px solid var(--border); padding: 4px 10px; border-radius: 999px; color: var(--accent); }
+    .tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+    .tab-btn { background: var(--card); border: 1px solid var(--border); color: var(--muted); padding: 10px; border-radius: 12px; font-weight: 600; cursor: pointer; }
+    .tab-btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+    .voice-box { text-align: center; padding: 10px 4px; }
+    .mic-btn {
+      width: 92px; height: 92px; border-radius: 50%; border: none;
+      background: linear-gradient(135deg, #0ea5e9, #22c55e);
+      color: #0f172a; font-size: 36px; cursor: pointer;
+      box-shadow: 0 10px 25px rgba(14, 165, 233, 0.35);
+      transition: transform 0.15s ease;
+    }
+    .mic-btn.listening { transform: scale(1.08); background: linear-gradient(135deg, #ef4444, #f97316); color: #fff; }
+    .transcript { margin-top: 10px; min-height: 44px; background: var(--card-2); border: 1px dashed var(--border); border-radius: 12px; padding: 10px; color: var(--text); font-size: 14px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    input, select {
+      width: 100%; background: var(--card-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px; font-size: 14px;
+    }
+    .btn { width: 100%; padding: 12px; border-radius: 12px; border: none; font-weight: 700; font-size: 15px; cursor: pointer; margin-top: 10px; }
+    .btn-primary { background: var(--accent-2); color: #052e16; }
+    .btn-secondary { background: var(--card-2); color: var(--text); border: 1px solid var(--border); }
+    .kpi { background: var(--card-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+    .kpi .lbl { font-size: 11px; color: var(--muted); }
+    .kpi .val { font-size: 16px; font-weight: 700; margin-top: 3px; }
+    .progress-wrap { background: var(--card-2); border-radius: 999px; height: 16px; overflow: hidden; border: 1px solid var(--border); margin: 8px 0; }
+    .progress-bar { height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); width: 0%; transition: width 0.4s ease; }
+    .row-item { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(148,163,184,0.15); font-size: 14px; }
+    .row-item:last-child { border-bottom: none; }
+    .pos { color: var(--accent-2); font-weight: 700; }
+    .neg { color: #f87171; font-weight: 700; }
+    .status { font-size: 13px; color: var(--accent); margin-top: 8px; text-align: center; }
+    .hidden { display: none; }
+    @media (max-width: 600px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>
+    <span>Финансы Голос</span>
+    <span class="badge" id="rateBadge">USD: 3.02</span>
+  </h1>
+
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('voice', this)">🎙️ Ввод</button>
+    <button class="tab-btn" onclick="switchTab('dash', this)">📊 Дашборд</button>
+    <button class="tab-btn" onclick="switchTab('history', this)">📋 История</button>
+  </div>
+
+  <!-- TAB 1: VOICE & FORM -->
+  <div id="tab-voice">
+    <div class="card voice-box">
+      <button class="mic-btn" id="micBtn" onclick="toggleVoice()">🎙️</button>
+      <div style="font-size:12px; color:var(--muted); margin-top:8px;">
+        Нажмите и скажите, например: <i>«15 января 4 с половиной рубля на еду»</i> или <i>«аванс 200 долларов»</i>
+      </div>
+      <div class="transcript" id="transcript">Распознанный текст появится здесь...</div>
+    </div>
+
+    <div class="card">
+      <div class="grid-2">
+        <div>
+          <label>Дата</label>
+          <input type="date" id="dateInput" />
+        </div>
+        <div>
+          <label>Тип</label>
+          <select id="typeInput" onchange="populateCategories()">
+            <option value="Расход">Расход</option>
+            <option value="Доход">Доход</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:10px;">
+        <div>
+          <label>Сумма</label>
+          <input type="number" step="0.01" id="amountInput" placeholder="0.00" />
+        </div>
+        <div>
+          <label>Валюта</label>
+          <select id="currencyInput">
+            <option value="BYN">BYN (бел. руб.)</option>
+            <option value="USD">USD (доллар)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-top:10px;">
+        <label>Категория</label>
+        <select id="categoryInput"></select>
+      </div>
+
+      <div style="margin-top:10px;">
+        <label>Комментарий</label>
+        <input type="text" id="commentInput" placeholder="Например: обед или голосовая заметка" />
+      </div>
+
+      <button class="btn btn-primary" id="saveBtn" onclick="saveOperation()">💾 Записать в Google Таблицу</button>
+      <div class="status" id="statusMsg"></div>
+    </div>
+  </div>
+
+  <!-- TAB 2: DASHBOARD -->
+  <div id="tab-dash" class="hidden">
+    <div class="card">
+      <div class="grid-2" style="align-items:end;">
+        <div>
+          <label>Период</label>
+          <select id="monthFilter" onchange="renderDashboard()">
+            <option value="ALL">Все месяцы</option>
+          </select>
+        </div>
+        <div>
+          <button class="btn btn-secondary" style="margin-top:0;" onclick="loadData()">🔄 Обновить из таблицы</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; font-size:13px;">
+        <span>Цель накоплений: <strong id="goalBynText">50 000 BYN</strong></span>
+        <span id="goalUsdText">≈ 16 556 USD</span>
+      </div>
+      <div class="progress-wrap"><div class="progress-bar" id="goalBar"></div></div>
+      <div style="font-size:12px; color:var(--muted);" id="goalSummary">Загрузка...</div>
+    </div>
+
+    <div class="grid-3" style="margin-bottom:12px;">
+      <div class="kpi"><div class="lbl">Доходы (BYN)</div><div class="val pos" id="kpiInc">0</div></div>
+      <div class="kpi"><div class="lbl">Расходы (BYN)</div><div class="val neg" id="kpiExp">0</div></div>
+      <div class="kpi"><div class="lbl">Сальдо (BYN)</div><div class="val" id="kpiNet">0</div></div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:700; margin-bottom:8px;">Топ-5 категорий расходов</div>
+      <div id="top5List"></div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:700; margin-bottom:8px;">Динамика по месяцам (BYN)</div>
+      <canvas id="monthChart" height="190"></canvas>
+    </div>
+  </div>
+
+  <!-- TAB 3: HISTORY -->
+  <div id="tab-history" class="hidden">
+    <div class="card">
+      <div style="font-weight:700; margin-bottom:8px;">Последние операции</div>
+      <div id="historyList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const API_URL = "https://script.google.com/macros/s/AKfycbwLH0KjIFx8nDc1XlGwYc8HFf4SB_NCa4QYFeptOzEppBj8aI6Zl1fqt3IQzLtVZnQ/exec";
+
+  let state = {
+    goalByn: 50000,
+    usdRate: 3.02,
+    initialSaved: 810,
+    expenseCategories: [
+      "3-е высшее","Абонемент в бассейн","Абонемент в зал","Бытовые товары","Еда","Здоровье",
+      "Интернет дома","Кафе/ресторан","Коммунальные","Моб. связь","Одежда и обувь",
+      "Оплата доставки с Китая","Оплата покупок","Подарки","Проезд","Прочие",
+      "Свидания и совместный отдых","Снятие наличных для накоплений","Столовая","Техника",
+      "Хобби и развлечения","Расходы по работе","В наличку","Кредит за Видеокарту"
+    ],
+    incomeCategories: [
+      "Зарплата","Аванс","Подарки/переводы от родных","Подработка","Премия","Командировочные","Наличка"
+    ],
+    operations: []
+  };
+
+  let chartInstance = null;
+  let recognition = null;
+  let isListening = false;
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("dateInput").value = new Date().toISOString().slice(0, 10);
+    populateCategories();
+    loadData();
+    initSpeech();
+  });
+
+  function switchTab(name, btn) {
+    ["voice", "dash", "history"].forEach(t => {
+      document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
+    });
+    document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    if (name === "dash") renderDashboard();
+    if (name === "history") renderHistory();
+  }
+
+  function populateCategories() {
+    const type = document.getElementById("typeInput").value;
+    const cats = type === "Доход" ? state.incomeCategories : state.expenseCategories;
+    const sel = document.getElementById("categoryInput");
+    sel.innerHTML = cats.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join("");
+  }
+
+  async function loadData() {
+    setStatus("Загрузка данных из Google Таблицы...");
+    try {
+      const res = await fetch(API_URL);
+      const data = await res.json();
+      state = { ...state, ...data };
+      document.getElementById("rateBadge").textContent = `USD: ${state.usdRate}`;
+      populateCategories();
+      fillMonthFilter();
+      renderDashboard();
+      renderHistory();
+      setStatus("Данные синхронизированы ✅");
+    } catch (err) {
+      console.error(err);
+      setStatus("Не удалось загрузить таблицу. Проверьте доступ Web App.");
+    }
+  }
+
+  function fillMonthFilter() {
+    const months = [...new Set(state.operations.map(o => o.month).filter(Boolean))];
+    const sel = document.getElementById("monthFilter");
+    const prev = sel.value;
+    sel.innerHTML = `<option value="ALL">Все месяцы</option>` + months.map(m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("");
+    if (months.includes(prev)) sel.value = prev;
+  }
+
+  function initSpeech() {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;
+    recognition = new SR();
+    recognition.lang = "ru-RU";
+    recognition.interimResults = false;
+    recognition.onresult = (event) => {
+      const text = event.results[0][0].transcript;
+      document.getElementById("transcript").textContent = text;
+      parseVoiceText(text);
+    };
+    recognition.onend = () => {
+      isListening = false;
+      document.getElementById("micBtn").classList.remove("listening");
+    };
+  }
+
+  function toggleVoice() {
+    if (!recognition) {
+      setStatus("Голосовой ввод не поддерживается в этом браузере. Используйте Chrome на Android.");
+      return;
+    }
+    if (!isListening) {
+      isListening = true;
+      document.getElementById("micBtn").classList.add("listening");
+      recognition.start();
+    } else {
+      recognition.stop();
+    }
+  }
+
+  function parseVoiceText(raw) {
+    const text = raw.toLowerCase().replace(",", ".");
+    // Type detection
+    const isIncome = /(зарплат|аванс|преми|подработ|доход|получил|перевод)/.test(text);
+    const typeSelect = document.getElementById("typeInput");
+    typeSelect.value = isIncome ? "Доход" : "Расход";
+    populateCategories();
+
+    // Currency detection
+    const currSelect = document.getElementById("currencyInput");
+    if (/(доллар|usd|\$)/.test(text)) currSelect.value = "USD";
+    else currSelect.value = "BYN";
+
+    // Date detection (e.g. "15 января")
+    const monthsMap = {
+      "январ": 0, "феврал": 1, "март": 2, "апрел": 3, "ма[йя]": 4, "июн": 5,
+      "июл": 6, "август": 7, "сентябр": 8, "октябр": 9, "ноябр": 10, "декабр": 11
+    };
+    const now = new Date();
+    let year = now.getFullYear();
+    const dateMatch = text.match(/(\d{1,2})\s+(январ\w*|феврал\w*|март\w*|апрел\w*|ма[йя]\w*|июн\w*|июл\w*|август\w*|сентябр\w*|октябр\w*|ноябр\w*|декабр\w*)/);
+    if (dateMatch) {
+      const day = parseInt(dateMatch[1], 10);
+      const mKey = Object.keys(monthsMap).find(k => new RegExp("^" + k).test(dateMatch[2]));
+      if (mKey !== undefined) {
+        const mIdx = monthsMap[mKey];
+        if (mIdx >= 9 && now.getMonth() <= 3) year = now.getFullYear() - 1;
+        const dt = new Date(year, mIdx, day, 12, 0, 0);
+        document.getElementById("dateInput").value = dt.toISOString().slice(0, 10);
+      }
+    }
+
+    // Amount detection (including "4 с половиной")
+    let amount = null;
+    const halfMatch = text.match(/(\d+)\s+с\s+половин/);
+    if (halfMatch) {
+      amount = parseFloat(halfMatch[1]) + 0.5;
+    } else {
+      const numMatch = text.match(/(\d+(?:\.\d+)?)/);
+      if (numMatch) amount = parseFloat(numMatch[1]);
+    }
+    if (amount !== null) document.getElementById("amountInput").value = amount;
+
+    // Category keyword matching
+    const rules = [
+      ["еда", "Еда"], ["продукт", "Еда"], ["столов", "Столовая"], ["кафе", "Кафе/ресторан"],
+      ["ресторан", "Кафе/ресторан"], ["бассейн", "Абонемент в бассейн"], ["зал", "Абонемент в зал"],
+      ["интернет", "Интернет дома"], ["связ", "Моб. связь"], ["коммунал", "Коммунальные"],
+      ["проезд", "Проезд"], ["такси", "Проезд"], ["кита", "Оплата доставки с Китая"],
+      ["работ", "Расходы по работе"], ["аванс", "Аванс"], ["зарплат", "Зарплата"],
+      ["подработ", "Подработка"], ["преми", "Премия"], ["копил", "Снятие наличных для накоплений"]
+    ];
+    const catSelect = document.getElementById("categoryInput");
+    for (const [kw, cat] of rules) {
+      if (text.includes(kw) && [...catSelect.options].some(o => o.value === cat)) {
+        catSelect.value = cat;
+        break;
+      }
+    }
+    document.getElementById("commentInput").value = raw;
+  }
+
+  async function saveOperation() {
+    const payload = {
+      date: document.getElementById("dateInput").value,
+      type: document.getElementById("typeInput").value,
+      amount: parseFloat(document.getElementById("amountInput").value),
+      currency: document.getElementById("currencyInput").value,
+      category: document.getElementById("categoryInput").value,
+      comment: document.getElementById("commentInput").value
+    };
+    if (!payload.amount || payload.amount <= 0) {
+      setStatus("Укажите сумму больше 0.");
+      return;
+    }
+    const btn = document.getElementById("saveBtn");
+    btn.disabled = true;
+    setStatus("Отправка в Google Таблицу...");
+    try {
+      await fetch(API_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      setStatus("Записано! Обновляю данные...");
+      document.getElementById("amountInput").value = "";
+      document.getElementById("commentInput").value = "";
+      setTimeout(loadData, 1200);
+    } catch (err) {
+      console.error(err);
+      setStatus("Ошибка при отправке.");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function renderDashboard() {
+    const filter = document.getElementById("monthFilter").value;
+    const ops = filter === "ALL" ? state.operations : state.operations.filter(o => o.month === filter);
+
+    const inc = ops.filter(o => o.type === "Доход").reduce((s, o) => s + (o.amountByn || 0), 0);
+    const exp = ops.filter(o => o.type === "Расход").reduce((s, o) => s + (o.amountByn || 0), 0);
+    const net = inc - exp;
+
+    document.getElementById("kpiInc").textContent = fmt(inc);
+    document.getElementById("kpiExp").textContent = fmt(exp);
+    document.getElementById("kpiNet").textContent = fmt(net);
+
+    // Goal progress (initialSaved + cumulative net or initialSaved)
+    const allInc = state.operations.filter(o => o.type === "Доход").reduce((s, o) => s + (o.amountByn || 0), 0);
+    const allExp = state.operations.filter(o => o.type === "Расход").reduce((s, o) => s + (o.amountByn || 0), 0);
+    const currentSaved = Math.max(0, state.initialSaved + (allInc - allExp));
+    const goal = state.goalByn || 50000;
+    const pct = Math.min(100, (currentSaved / goal) * 100);
+
+    document.getElementById("goalBynText").textContent = `${fmt(goal)} BYN`;
+    document.getElementById("goalUsdText").textContent = `≈ ${fmt(goal / (state.usdRate || 3.02))} USD`;
+    document.getElementById("goalBar").style.width = pct.toFixed(1) + "%";
+    document.getElementById("goalSummary").textContent =
+      `Накоплено (оценка): ${fmt(currentSaved)} BYN (${pct.toFixed(1)}% от цели)`;
+
+    // Top 5
+    const byCat = {};
+    ops.filter(o => o.type === "Расход").forEach(o => {
+      byCat[o.category] = (byCat[o.category] || 0) + (o.amountByn || 0);
+    });
+    const top5 = Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    document.getElementById("top5List").innerHTML = top5.length
+      ? top5.map(([k, v]) => `<div class="row-item"><span>${escapeHtml(k)}</span><span class="neg">${fmt(v)} BYN</span></div>`).join("")
+      : `<div style="color:var(--muted); font-size:13px;">Нет расходов за период</div>`;
+
+    // Chart by month
+    const months = [...new Set(state.operations.map(o => o.month).filter(Boolean))];
+    const incSeries = months.map(m => state.operations.filter(o => o.month === m && o.type === "Доход").reduce((s, o) => s + (o.amountByn || 0), 0));
+    const expSeries = months.map(m => state.operations.filter(o => o.month === m && o.type === "Расход").reduce((s, o) => s + (o.amountByn || 0), 0));
+
+    const ctx = document.getElementById("monthChart").getContext("2d");
+    if (chartInstance) chartInstance.destroy();
+    chartInstance = new Chart(ctx, {
+      type: "bar",
+      data: {
+        labels: months,
+        datasets: [
+          { label: "Доходы", data: incSeries, backgroundColor: "#22c55e" },
+          { label: "Расходы", data: expSeries, backgroundColor: "#ef4444" }
+        ]
+      },
+      options: { responsive: true, plugins: { legend: { labels: { color: "#f8fafc" } } }, scales: { x: { ticks: { color: "#94a3b8" } }, y: { ticks: { color: "#94a3b8" } } } }
+    });
+  }
+
+  function renderHistory() {
+    const recent = [...state.operations].slice(-25).reverse();
+    document.getElementById("historyList").innerHTML = recent.map(o => `
+      <div class="row-item">
+        <div>
+          <div><strong>${escapeHtml(o.category)}</strong> <span style="color:var(--muted); font-size:12px;">${escapeHtml(o.date)}</span></div>
+          <div style="color:var(--muted); font-size:12px;">${escapeHtml(o.comment || "")}</div>
+        </div>
+        <div class="${o.type === "Доход" ? "pos" : "neg"}">
+          ${o.type === "Доход" ? "+" : "-"}${fmt(o.amount)} ${escapeHtml(o.currency)}
+        </div>
+      </div>
+    `).join("");
+  }
+
+  function fmt(n) {
+    return Number(n || 0).toLocaleString("ru-RU", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  }
+  function escapeHtml(s) {
+    return String(s || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+  }
+  function setStatus(msg) {
+    document.getElementById("statusMsg").textContent = msg;
+  }
+</script>
+</body>
+</html>
+'''
+
+with open("finance_voice_app.html", "w", encoding="utf-8") as f:
+    f.write(html_code)
+
+print("Saved finance_voice_app.html")
